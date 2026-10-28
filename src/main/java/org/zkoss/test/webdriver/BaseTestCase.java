@@ -21,6 +21,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.Socket;
+import java.net.SocketException;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.file.Files;
@@ -99,7 +100,9 @@ public abstract class BaseTestCase {
 		try {
 			Socket socket = new Socket();
 			socket.connect(new InetSocketAddress("google.com", 80));
-			host = socket.getLocalAddress().getHostAddress();
+			InetAddress localAddress = socket.getLocalAddress();
+			// a VPN tunnel address can be unreachable even from this machine
+			host = isTunnel(localAddress) ? getLocalHostLANAddress().getHostAddress() : localAddress.getHostAddress();
 		} catch (IOException e) {
 			try {
 				InetAddress candidateAddress = getLocalHostLANAddress();
@@ -111,16 +114,23 @@ public abstract class BaseTestCase {
 		}
 		HOST = host;
 	}
+	private static boolean isTunnel(InetAddress address) throws SocketException {
+		NetworkInterface iface = NetworkInterface.getByInetAddress(address);
+		return iface != null && iface.isPointToPoint();
+	}
 	private static InetAddress getLocalHostLANAddress() throws UnknownHostException {
 		try {
 			InetAddress candidateAddress = null;
 			// Iterate all NICs (network interface cards)...
 			for (Enumeration ifaces = NetworkInterface.getNetworkInterfaces(); ifaces.hasMoreElements();) {
 				NetworkInterface iface = (NetworkInterface) ifaces.nextElement();
+				if (iface.isPointToPoint()) {
+					continue;
+				}
 				// Iterate all IP addresses assigned to each card...
 				for (Enumeration inetAddrs = iface.getInetAddresses(); inetAddrs.hasMoreElements();) {
 					InetAddress inetAddr = (InetAddress) inetAddrs.nextElement();
-					if (!inetAddr.isLoopbackAddress()) {
+					if (!inetAddr.isLoopbackAddress() && !inetAddr.isLinkLocalAddress()) {
 
 						if (inetAddr.isSiteLocalAddress()) {
 							// Found non-loopback site-local address. Return it immediately...
