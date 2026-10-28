@@ -61,6 +61,8 @@ public class ChromiumHeadlessDriver extends ChromeDriver {
 	}
 
 	private static ChromeOptions headlessSettings(ChromeOptions options, boolean headless) {
+		// keep each test Chrome off the macOS keychain, which otherwise loads secd on every launch
+		options.addArguments("--use-mock-keychain");
 		if (headless) {
 			options.addArguments("--headless=new");
 		}
