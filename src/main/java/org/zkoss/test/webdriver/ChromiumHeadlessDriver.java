@@ -63,6 +63,8 @@ public class ChromiumHeadlessDriver extends ChromeDriver {
 	private static ChromeOptions headlessSettings(ChromeOptions options, boolean headless) {
 		// keep each test Chrome off the macOS keychain, which otherwise loads secd on every launch
 		options.addArguments("--use-mock-keychain");
+		// keep each test Chrome from leaving a copy of itself in the code_sign_clone folder, which quit() does not remove on macOS
+		options.addArguments("--disable-features=MacAppCodeSignClone");
 		if (headless) {
 			options.addArguments("--headless=new");
 		}
