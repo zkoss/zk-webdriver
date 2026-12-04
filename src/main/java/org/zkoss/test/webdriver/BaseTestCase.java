@@ -668,6 +668,8 @@ public abstract class BaseTestCase {
 		focus(locator);
 		WebElement webElement = toElement(locator);
 		webElement.sendKeys(Keys.chord(isMac() ? Keys.META : Keys.CONTROL, "a"));
+		// on macOS the select-all keystroke can miss, and the text would then be added to the old value
+		((JavascriptExecutor) driver).executeScript("if (arguments[0].select) arguments[0].select();", webElement);
 
 		// Fix "" text cannot be inserted, we use "BACK_SPACE" instead.
 		if (Strings.isEmpty(text)) {
