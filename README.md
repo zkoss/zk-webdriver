@@ -72,6 +72,16 @@ test {
 **Note:** The device name is `Pixel 9` by default. `iPad` stopped working in ChromeDriver 115+, and
 Chrome 153 removed `Nexus 7`.
 
+### How to skip pulling the Docker images in System Property
+`DockerWebDriverTestCase` and `DockerFirefoxDriverTestCase` pull the latest Selenium images for every test class
+by default. Set it to `false` when the images are pulled once before the test run.
+For example in Gradle,
+```gradle
+test {
+    systemProperty "zkWebdriverDockerPull", "false"
+}
+```
+
 
 **Note:** By default, it's Docker compose v2 since 1.0.10.2. 
 ### How to release
