@@ -13,8 +13,6 @@ package org.zkoss.test.webdriver;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.RandomAccessFile;
-import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +23,8 @@ import java.text.SimpleDateFormat;
 import com.palantir.docker.compose.DockerComposeExtension;
 import com.palantir.docker.compose.configuration.ShutdownStrategy;
 import com.palantir.docker.compose.connection.waiting.HealthChecks;
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
@@ -53,6 +52,7 @@ public abstract class DockerWebDriverTestCase extends WebDriverTestCase {
 
 	// create a temp file for docker compose.yml
 	protected String exportResource(String file) {
+		globalLock = DockerLock.acquire();
 		InputStream resourceAsStream = ClassLoader.getSystemResourceAsStream(
 				"docker/docker-compose.yml");
 		try {
@@ -60,50 +60,28 @@ public abstract class DockerWebDriverTestCase extends WebDriverTestCase {
 			if (!Files.isDirectory(path.getParent())) {
 				Files.createDirectories(path.getParent());
 			}
-			if (path.toFile().exists()) {
-				path.toFile().delete();
-			}
 
 			// always copy the docker-compose.yml to the temp file
 			Files.copy(resourceAsStream, path, StandardCopyOption.REPLACE_EXISTING);
-
-			// try to acquire a global lock for each DockerWebDriver
-			RandomAccessFile files = new RandomAccessFile(path.toFile(), "rw");
-			FileChannel channel = files.getChannel();
-			while (true) {
-				try {
-					globalLock = channel.tryLock();
-					if (globalLock.isValid()) {
-						break;
-					}
-				} catch (Throwable e) {
-					// File is already locked in this thread or virtual machine
-				}
-				try {
-					Thread.sleep(200);
-				} catch (InterruptedException ex) {
-					ex.printStackTrace();
-				}
-			}
 			return path.toAbsolutePath().toString();
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
 	}
 
-	@AfterAll
 	public void unlockGlobalLock() {
-		if (globalLock != null) {
-			try {
-				globalLock.release();
-			} catch (IOException e) {
-				throw new RuntimeException(e);
-			}
-		}
+		DockerLock.release(globalLock);
+		globalLock = null;
 	}
+
+	// ordered before the compose extension, so its afterAll runs after the compose KILL_DOWN
+	@RegisterExtension
+	@Order(1)
+	final AfterAllCallback globalLockRelease = context -> unlockGlobalLock();
 
 	// remove the docker env. if the bug has fixed - https://tracker.zkoss.org/browse/ZK-5092
 	@RegisterExtension
+	@Order(2)
 	public final DockerComposeExtension docker = DockerComposeExtension.builder()
 			.file(exportResource("docker/docker-compose.yml"))
 			.useDockerComposeV2(Boolean.parseBoolean(System.getProperty("useDockerComposeV2", "true")))
