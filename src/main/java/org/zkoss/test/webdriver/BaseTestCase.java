@@ -76,6 +76,16 @@ public abstract class BaseTestCase {
 	private static final String HOST;
 	private final static int OS_TYPE;
 	private static final String REMOTE_WEB_DRIVER_URL = System.getProperty("RemoteWebDriverUrl", "");
+	private static final boolean SKIP_TRAILING_WAIT = Boolean.getBoolean("zkWebdriverSkipTrailingWait");
+	private static final boolean TRACE_WAIT = Boolean.getBoolean("zkWebdriverTraceWait");
+	private static final String TRACE_WAIT_START = "function () {var t = window.__zkWebdriverTraceWait;"
+			+ "if (!t) {t = window.__zkWebdriverTraceWait = {au: 0, dom: 0, onResponse: function () {window.__zkWebdriverTraceWait.au++;}};"
+			+ "new MutationObserver(function (r) {window.__zkWebdriverTraceWait.dom += r.length;})"
+			+ ".observe(document.documentElement, {subtree: true, childList: true, attributes: true, characterData: true});"
+			+ "if (window.zWatch) zWatch.listen({onResponse: t});}"
+			+ "t.au = 0; t.dom = 0;}()";
+	private static final String TRACE_WAIT_READ = "window.__zkWebdriverTraceWait ? 'au=' + window.__zkWebdriverTraceWait.au"
+			+ " + ' dom=' + window.__zkWebdriverTraceWait.dom : 'page reloaded'";
 
 	private final static String OS = System.getProperty("os.name").toLowerCase();
 
@@ -394,6 +404,11 @@ public abstract class BaseTestCase {
 
 	/**
 	 * Waits for Ajax response according to the timeout attribute.
+	 * <p>It returns after {@link #getRetryCount(boolean)} idle checks in a row, {@link #getSpeed()} apart,
+	 * and one more {@link #getSpeed()} of sleep. With the system property {@code zkWebdriverSkipTrailingWait=true}
+	 * it returns right after the last idle check instead. With {@code zkWebdriverTraceWait=true} it keeps the sleep
+	 * and prints a {@code [zkWebdriverTraceWait]} line with the caller when an AU response or a DOM change happens
+	 * during it, that is, when skipping it could change what the caller sees.</p>
 	 * @param timeout
 	 * @param includingAnimation if true, it will include animation check.
 	 *
@@ -404,7 +419,7 @@ public abstract class BaseTestCase {
 		waitForAjaxResponse(getRetryCount(includingAnimation), timeout, System.currentTimeMillis(),
 				includingAnimation
 						? defaultScript + " || !!jq.timers.length"
-						: defaultScript);
+						: defaultScript, true);
 	}
 
 	/**
@@ -416,6 +431,11 @@ public abstract class BaseTestCase {
 	}
 
 	private void waitForAjaxResponse(int loopCount, int timeout, long startTime, String waitForScript) {
+		waitForAjaxResponse(loopCount, timeout, startTime, waitForScript, false);
+	}
+
+	private void waitForAjaxResponse(int loopCount, int timeout, long startTime, String waitForScript,
+			boolean optionalTrailingWait) {
 		int ms = getSpeed();
 		int i = 0;
 		while (i < loopCount) { // make sure the command is triggered.
@@ -428,8 +448,42 @@ public abstract class BaseTestCase {
 				sleep(ms);
 			}
 			i++;
+			if (optionalTrailingWait && i == loopCount) {
+				if (SKIP_TRAILING_WAIT) {
+					return;
+				}
+				if (TRACE_WAIT) {
+					traceTrailingWait(ms);
+					return;
+				}
+			}
 			sleep(ms);
 		}
+	}
+
+	private void traceTrailingWait(int ms) {
+		String changes;
+		try {
+			eval(TRACE_WAIT_START);
+			sleep(ms);
+			changes = getEval(TRACE_WAIT_READ);
+		} catch (RuntimeException e) {
+			changes = "error " + e.getClass().getSimpleName();
+		}
+		if (!"au=0 dom=0".equals(changes)) {
+			System.out.println("[zkWebdriverTraceWait] " + getCallSite() + " " + changes);
+		}
+	}
+
+	private static String getCallSite() {
+		for (StackTraceElement e : Thread.currentThread().getStackTrace()) {
+			String className = e.getClassName();
+			if (!className.startsWith("org.zkoss.test.webdriver.") && !className.startsWith("java.")
+					&& !className.startsWith("jdk.") && !className.startsWith("sun.")) {
+				return className + "." + e.getMethodName() + ":" + e.getLineNumber();
+			}
+		}
+		return "unknown";
 	}
 
 	public static String getEval(String script) {

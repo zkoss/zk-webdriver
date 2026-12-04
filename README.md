@@ -72,6 +72,28 @@ test {
 **Note:** The device name is `Pixel 9` by default. `iPad` stopped working in ChromeDriver 115+, and
 Chrome 153 removed `Nexus 7`.
 
+### How to skip the trailing wait of waitResponse() in System Property
+`waitResponse()` returns after 3 idle checks in a row (5 with animation), `getSpeed()` apart, plus one more
+`getSpeed()` of sleep. With this property it returns right after the last idle check. `connect()` is not affected.
+For example in Gradle,
+```gradle
+test {
+    systemProperty "zkWebdriverSkipTrailingWait", "true"
+}
+```
+**Note:** `false` by default.
+
+### How to find the callers that depend on the trailing wait in System Property
+With this property `waitResponse()` keeps the trailing wait and prints a `[zkWebdriverTraceWait] <caller> au=N dom=M`
+line when an AU response or a DOM change happens during it, that is, where `zkWebdriverSkipTrailingWait` could change
+what the test sees. For example in Gradle,
+```gradle
+test {
+    systemProperty "zkWebdriverTraceWait", "true"
+}
+```
+**Note:** `false` by default.
+
 ### How to skip pulling the Docker images in System Property
 `DockerWebDriverTestCase` and `DockerFirefoxDriverTestCase` pull the latest Selenium images for every test class
 by default. Set it to `false` when the images are pulled once before the test run.
