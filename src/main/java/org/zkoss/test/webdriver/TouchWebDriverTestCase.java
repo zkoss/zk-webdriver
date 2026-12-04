@@ -19,6 +19,7 @@ import static org.openqa.selenium.interactions.PointerInput.Origin.viewport;
 import java.time.Duration;
 import java.util.Collections;
 
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Point;
 import org.openqa.selenium.Rectangle;
 import org.openqa.selenium.WebElement;
@@ -78,21 +79,34 @@ public abstract class TouchWebDriverTestCase extends DockerWebDriverTestCase {
 		tap(point, 0);
 	}
 
+	/**
+	 * Taps the given viewport coordinates.
+	 */
 	public void tap(Point point, int duration) {
+		tap(viewport(), point.getX(), point.getY(), duration);
+	}
+
+	/**
+	 * Taps the center of the element, as a click does, after scrolling it to
+	 * the middle of the viewport.
+	 */
+	public void tap(WebElement element, int duration) {
+		((JavascriptExecutor) driver).executeScript(
+				"arguments[0].scrollIntoView({block: 'center', inline: 'center'});", element);
+		tap(fromElement(element), 0, 0, duration);
+	}
+
+	public void tap(WebElement element) {
+		tap(element, 0);
+	}
+
+	private void tap(PointerInput.Origin origin, int x, int y, int duration) {
 		Sequence tap = new Sequence(FINGER, 1)
-				.addAction(FINGER.createPointerMove(ofMillis(0), viewport(), point.getX() + 1, point.getY() + 1))
+				.addAction(FINGER.createPointerMove(ofMillis(0), origin, x, y))
 				.addAction(FINGER.createPointerDown(LEFT.asArg()))
 				.addAction(new Pause(FINGER, ofMillis(duration)))
 				.addAction(FINGER.createPointerUp(LEFT.asArg()));
 		((RemoteWebDriver) driver).perform(Collections.singleton(tap));
-	}
-
-	public void tap(WebElement start, int duration) {
-		tap(start.getLocation(), duration);
-	}
-
-	public void tap(WebElement start) {
-		tap(start.getLocation(), 0);
 	}
 
 	public void scrollTo(int startX, int startY, int endX, int endY) {
