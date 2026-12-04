@@ -13,6 +13,7 @@ package org.zkoss.test.webdriver;
 
 import static java.time.Duration.ofMillis;
 import static org.openqa.selenium.interactions.PointerInput.MouseButton.LEFT;
+import static org.openqa.selenium.interactions.PointerInput.Origin.fromElement;
 import static org.openqa.selenium.interactions.PointerInput.Origin.viewport;
 
 import java.time.Duration;
@@ -57,11 +58,22 @@ public abstract class TouchWebDriverTestCase extends DockerWebDriverTestCase {
 	}
 
 	public void swipe(WebElement start, WebElement end) {
-		swipe(start, end);
+		swipe(start, end, 0);
 	}
+
+	/**
+	 * Swipes from the center of {@code start} to the center of {@code end}.
+	 * Both elements must be inside the viewport.
+	 */
 	public void swipe(WebElement start, WebElement end, int duration) {
-		swipe(start.getLocation(), end.getLocation(), duration);
+		Sequence swipe = new Sequence(FINGER, 1)
+				.addAction(FINGER.createPointerMove(ofMillis(0), fromElement(start), 0, 0))
+				.addAction(FINGER.createPointerDown(LEFT.asArg()))
+				.addAction(FINGER.createPointerMove(ofMillis(duration), fromElement(end), 0, 0))
+				.addAction(FINGER.createPointerUp(LEFT.asArg()));
+		((RemoteWebDriver) driver).perform(Collections.singleton(swipe));
 	}
+
 	public void tap(Point point) {
 		tap(point, 0);
 	}
