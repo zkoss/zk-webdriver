@@ -82,6 +82,8 @@ dependencies {
 	api "com.fasterxml.jackson.core:jackson-databind:$jacksonVersion"
 	api "com.fasterxml.jackson.core:jackson-annotations:$jacksonVersion" // override docker-compose-junit-jupiter using old Jackson version
 	api "org.junit.jupiter:junit-jupiter-api:$junitVersion"
+	// GlobalStateListener; the JUnit Platform run that loads it provides the launcher
+	compileOnly "org.junit.platform:junit-platform-launcher:1.11.3"
 
 	optionalImplementation "org.zkoss.common:zcommon:${zkVersion}"
 	testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:$junitVersion"

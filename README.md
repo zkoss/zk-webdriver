@@ -94,6 +94,21 @@ test {
 ```
 **Note:** `false` by default.
 
+### How to report the JVM-wide state a test class leaves changed in System Property
+With Gradle `forkEvery` other than 1, test classes share a JVM, so a class that changes the default time zone or
+locale, a system property or a ZK library property, and does not restore it, affects the classes after it.
+This prints a `[POLLUTION] <class> <key>: <before> -> <after>` line for each such change; it never fails a test.
+The library properties every webapp start sets again (`WEB-INF/zk.xml` and the `metainfo/zk` configuration files)
+are not reported; `zkWebdriverGlobalStateIgnoredKeys` names more of them, comma separated.
+For example in Gradle,
+```gradle
+test {
+    systemProperty "zkWebdriverGlobalStateReport", "true"
+    systemProperty "zkWebdriverGlobalStateIgnoredKeys", "3762-labels"
+}
+```
+**Note:** `false` by default.
+
 ### How to skip pulling the Docker images in System Property
 `DockerWebDriverTestCase` and `DockerFirefoxDriverTestCase` pull the latest Selenium images for every test class
 by default. Set it to `false` when the images are pulled once before the test run.
