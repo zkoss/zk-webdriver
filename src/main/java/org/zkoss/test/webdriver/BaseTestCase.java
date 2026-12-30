@@ -78,6 +78,7 @@ public abstract class BaseTestCase {
 	private static final String REMOTE_WEB_DRIVER_URL = System.getProperty("RemoteWebDriverUrl", "");
 	private static final boolean SKIP_TRAILING_WAIT = Boolean.getBoolean("zkWebdriverSkipTrailingWait");
 	private static final boolean TRACE_WAIT = Boolean.getBoolean("zkWebdriverTraceWait");
+	private static final boolean IDLE_WAIT = Boolean.getBoolean("zkWebdriverIdleWait");
 	private static final String TRACE_WAIT_START = "function () {var t = window.__zkWebdriverTraceWait;"
 			+ "if (!t) {t = window.__zkWebdriverTraceWait = {au: 0, dom: 0, onResponse: function () {window.__zkWebdriverTraceWait.au++;}};"
 			+ "new MutationObserver(function (r) {window.__zkWebdriverTraceWait.dom += r.length;})"
@@ -90,6 +91,7 @@ public abstract class BaseTestCase {
 	private final static String OS = System.getProperty("os.name").toLowerCase();
 
 	private boolean connectWaiting = true;
+	private WebDriver recordedDriver;
 	static {
 		if (OS.contains("nix") || OS.contains("nux") || OS.contains("aix")) {
 			OS_TYPE = 1;
@@ -301,9 +303,13 @@ public abstract class BaseTestCase {
 					if (((JavascriptExecutor) this.driver).executeScript(
 							"return Array.from(document.scripts).some(script => script.src.includes('zk.wpd'));")
 							== Boolean.TRUE) {
-						waitForAjaxResponse(2, getTimeout(),
-								System.currentTimeMillis(),
-								"!window.zk || window.zk.loading");
+						if (isIdleWait()) {
+							waitUntilIdle(getTimeout(), 2 * getSpeed(), true, false);
+						} else {
+							waitForAjaxResponse(2, getTimeout(),
+									System.currentTimeMillis(),
+									"!window.zk || window.zk.loading");
+						}
 					}
 				} catch (UnhandledAlertException e) {
 					// ignore to outside to handle.
@@ -334,6 +340,10 @@ public abstract class BaseTestCase {
 	protected WebDriver initWebDriver() {
 		WebDriver webDriver = getWebDriver();
 		_local.set(webDriver);
+		if (isIdleWait() && recordedDriver != webDriver) {
+			IdleWait.recordFromPageStart(webDriver);
+			recordedDriver = webDriver;
+		}
 		return webDriver;
 	}
 
@@ -347,6 +357,7 @@ public abstract class BaseTestCase {
 			driver.quit();
 			driver = null;
 		}
+		recordedDriver = null;
 		_local.set(null);
 	}
 
@@ -409,11 +420,17 @@ public abstract class BaseTestCase {
 	 * it returns right after the last idle check instead. With {@code zkWebdriverTraceWait=true} it keeps the sleep
 	 * and prints a {@code [zkWebdriverTraceWait]} line with the caller when an AU response or a DOM change happens
 	 * during it, that is, when skipping it could change what the caller sees.</p>
+	 * <p>When {@link #isIdleWait()} is true, it does not sleep: it returns once the page has nothing left to do.</p>
 	 * @param timeout
 	 * @param includingAnimation if true, it will include animation check.
 	 *
 	 */
 	protected void waitResponse(int timeout, boolean includingAnimation) {
+		if (isIdleWait()) {
+			int checks = getRetryCount(includingAnimation) - (SKIP_TRAILING_WAIT ? 1 : 0);
+			waitUntilIdle(timeout, getSpeed() / 2 + checks * getSpeed(), false, includingAnimation);
+			return;
+		}
 		sleep(getSpeed() / 2); // take a break first.
 		String defaultScript = "!!zAu.processing() || (window.mobx && window.mobx._getGlobalState() && window.mobx._getGlobalState().isRunningReactions)";
 		waitForAjaxResponse(getRetryCount(includingAnimation), timeout, System.currentTimeMillis(),
@@ -428,6 +445,63 @@ public abstract class BaseTestCase {
 	 */
 	protected int getRetryCount(boolean includingAnimation) {
 		return includingAnimation ? 5 : 3;
+	}
+
+	/**
+	 * Returns whether {@link #connect()} and {@link #waitResponse()} return as soon as the page has nothing left to do,
+	 * instead of after a fixed time.
+	 * <p>The page has nothing left to do when no AU request is queued or unanswered, every response has been processed,
+	 * no timer is due within the fixed time, and no animation, other request, script, style sheet, image or iframe is
+	 * pending. ZK's processing is waited for up to {@link #getTimeout()}, everything else for the fixed time after it,
+	 * and for twice the fixed time in one wait at most. Of a timer that repeats, one tick is waited for.</p>
+	 * <p>Only a page of a local Chrome tells all this. In Firefox, a remote browser or a new window, every wait takes
+	 * the fixed time.</p>
+	 * <p>Default: the system property {@code zkWebdriverIdleWait}, which is {@code false} by default. Override it to
+	 * return {@code false} in a test that relies on the fixed time.</p>
+	 * @since 1.4.43.0.5
+	 */
+	protected boolean isIdleWait() {
+		return IDLE_WAIT;
+	}
+
+	/**
+	 * Runs the action and waits until ZK has processed the response of an AU request answered after the action started.
+	 * <p>Unlike an action followed by {@link #waitResponse()}, it fails when no response arrives within
+	 * {@link #getTimeout()}. Any request counts, also one of a timer or of server push. It also returns when the action
+	 * loads another page or switches to another window or frame.</p>
+	 * @param action the action that makes the client send an AU request
+	 * @since 1.4.43.0.5
+	 */
+	protected void expectRequest(Runnable action) {
+		waitWhile(IdleWait.REQUEST_PENDING, "Test case timeout! An earlier request is not answered.");
+		eval(IdleWait.MARK_REQUEST);
+		action.run();
+		waitWhile(IdleWait.NO_NEW_RESPONSE, "No AU request was sent and answered within " + getTimeout() + " ms.");
+		waitResponse();
+	}
+
+	private void waitWhile(String script, String message) {
+		long start = System.currentTimeMillis();
+		while (Boolean.parseBoolean(getEval(script))) {
+			if (System.currentTimeMillis() - start > getTimeout()) {
+				fail(message);
+			}
+			sleep(20);
+		}
+	}
+
+	private void waitUntilIdle(int timeout, int fixedWait, boolean connecting, boolean includingAnimation) {
+		IdleWait.Result result = IdleWait.await(_local.get(), timeout, fixedWait, connecting, includingAnimation);
+		if (result.isBusy()) {
+			fail("Test case timeout! Still busy: " + result.getReason());
+		}
+		if (TRACE_WAIT) {
+			if (result.isIdle()) {
+				traceTrailingWait((int) Math.max(fixedWait - result.getQuietTime(), 0));
+			} else {
+				System.out.println("[zkWebdriverTraceWait] " + getCallSite() + " waited the fixed time for: " + result.getReason());
+			}
+		}
 	}
 
 	private void waitForAjaxResponse(int loopCount, int timeout, long startTime, String waitForScript) {

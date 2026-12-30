@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>idle</title>
+	<link rel="icon" href="data:,">
+	<script src="zk.wpd.js"></script>
+</head>
+<body>
+	<div id="log">start</div>
+	<button id="nothing">nothing</button>
+	<button id="request" onclick="zAu.send(50, function () { log('answered'); })">request</button>
+	<button id="late" onclick="zAu.send(2500, function () { setTimeout(function () { log('done'); }, 400); })">late</button>
+	<button id="never" onclick="zAu.ajaxReq = true">never</button>
+	<button id="repeat" onclick="setInterval(function () {}, 100)">repeat</button>
+	<button id="tick" onclick="setInterval(function () { log('ticked'); }, 900)">tick</button>
+	<button id="xhr" onclick="var x = new XMLHttpRequest(); x.onload = function () { log('loaded'); }; x.open('GET', 'slow?ms=700'); x.send()">xhr</button>
+	<button id="poll" onclick="setInterval(function () { zAu.send(20, function () { log('polled'); }); }, 1000)">poll</button>
+	<button id="hammer" onclick="setInterval(function () { zAu.send(20, function () {}); }, 100)">hammer</button>
+	<button id="text" onclick="setTimeout('log(\'evaluated\')', 600)">text</button>
+	<button id="draw" onclick="(function next(n) { n ? requestAnimationFrame(function () { next(n - 1); }) : log('drawn'); })(20)">draw</button>
+	<button id="script" onclick="var s = document.createElement('script'); s.src = 'slow?ms=700&amp;script=1'; document.head.appendChild(s)">script</button>
+	<button id="reject" onclick="window.addEventListener('unhandledrejection', function () { log('unhandled'); }); fetch('http://')">reject</button>
+	<button id="broken" onclick="zAu.processing = function () { throw new Error('broken'); }">broken</button>
+	<button id="inner" onclick="child.zAu.send(700, function () { log('inner answered'); })">inner</button>
+	<button id="cleared" onclick="clearTimeout(setTimeout(function () {}, 1200))">cleared</button>
+	<button id="move" onclick="document.getElementById('log').animate([{opacity: 0}, {opacity: 1}], 600).onfinish = function () { log('moved'); }">move</button>
+	<button id="frame" onclick="var f = document.createElement('iframe'); f.id = f.name = 'child'; f.src = 'slow?ms=700&amp;page=1'; document.body.appendChild(f)">frame</button>
+	<button id="leave" onclick="location.href = 'slow?ms=700&amp;page=1'">leave</button>
+	<button id="alert" onclick="setTimeout(function () { alert('hi'); }, 100)">alert</button>
+</body>
+</html>

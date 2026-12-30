@@ -91,6 +91,8 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    systemProperty "zkWebdriverContextPath", "/test"
+    systemProperty "zkWebdriverBaseResource", "./src/test/webapp/"
 }
 
 allprojects {

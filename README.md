@@ -72,6 +72,41 @@ test {
 **Note:** The device name is `Pixel 9` by default. `iPad` stopped working in ChromeDriver 115+, and
 Chrome 153 removed `Nexus 7`.
 
+### How to wait only as long as the page needs in System Property
+By default `connect()` and `waitResponse()` wait for a fixed time, 1000 ms and 1750 ms at least. With this property
+they return as soon as the page has nothing left to do: no AU request is queued or unanswered, every response has been
+processed, no timer is due within the fixed time, and no animation, other request, script, style sheet, image or iframe
+is pending. Frames of the same origin, and the window around the current frame, count too.
+For example in Gradle,
+```gradle
+test {
+    systemProperty "zkWebdriverIdleWait", "true"
+}
+```
+* A wait still fails with `Test case timeout!` when ZK is processing for longer than `getTimeout()`.
+* When something else stays pending, such as a WebSocket channel or an endless animation, the wait lasts as long as the
+fixed time after the last AU response, and at most twice the fixed time plus the time ZK is processing.
+* Of a timer that repeats every 250 ms or more, such as a `<timer>` or server push, a wait covers one tick and its
+request.
+* A test that depends on elapsed time, for example on a `<timer>` later than the fixed time, has to wait for its result.
+To keep the fixed time in one test class instead, override `isIdleWait()` to return `false`.
+* Not seen: the first timer of a page that repeats every 250 ms, which is how ZK watches the bookmark, a
+`setTimeout` of exactly `zk.procDelay` (900 ms by default), and the body of a `fetch` response after its headers.
+* With `zkWebdriverTraceWait`, each wait keeps the fixed time and prints a `[zkWebdriverTraceWait] <caller> au=N dom=M`
+line when an AU response or a DOM change happens after the page was found idle, or a line with the reason when the page
+was not idle within the fixed time.
+
+**Note:** `false` by default. Only a page of a local Chrome is recorded from its start. In Firefox, a remote browser or a
+new window, every wait takes the fixed time.
+
+### How to check that an action sends a request
+`waitResponse()` cannot tell an answered request from an action that sent none. `expectRequest()` runs the action, waits
+for the response of an AU request, and fails when none arrives within `getTimeout()`:
+```java
+expectRequest(() -> click(jq("@button")));
+```
+It cannot tell who sent the request: one of a `<timer>`, of server push or of another component counts too.
+
 ### How to skip the trailing wait of waitResponse() in System Property
 `waitResponse()` returns after 3 idle checks in a row (5 with animation), `getSpeed()` apart, plus one more
 `getSpeed()` of sleep. With this property it returns right after the last idle check. `connect()` is not affected.
